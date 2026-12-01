@@ -1,0 +1,41 @@
+node_modules/
+runtime/
+
+# Sesiones y credenciales de WhatsApp (acceso a la cuenta)
+session/
+session-*/
+session-restauracion/
+.wwebjs_cache/
+.wwebjs_auth/
+
+# Contenido privado: exportaciones y restauraciones
+export/
+restore/
+
+# QR y artefactos de ejecución
+qr.png
+qr-restauracion*.png
+*.log
+
+# Datos de trabajo (no son código)
+*.xlsx
+*.csv
+3178939670/
+
+# Herramientas locales (no son código)
+.serena/
+.superpowers/
+
+# Secretos y entorno local
+.env
+.env.*
+*.pem
+*.key
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tmp
+*.bak

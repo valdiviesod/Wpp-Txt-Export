@@ -1,0 +1,23 @@
+{
+  "name": "whatsapp-chat-export",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Exporta chats de WhatsApp y restaura backups ZIP como archivos TXT",
+  "main": "src/index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "restaurar": "node src/restore-cli.js",
+    "check": "node --check src/index.js && node --check src/exporter.js && node --check src/runtime.js && node --check src/export-utils.js && node --check src/backup.js && node --check src/zip.js && node --check src/package-existing.js && node --check src/sync.js && node --check src/restore-cli.js && node --check src/restore.js && node --check src/zip-reader.js",
+    "empaquetar": "node src/package-existing.js",
+    "test": "node --test test/export.test.js test/restore.test.js"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0",
+    "whatsapp-web.js": "^1.34.8"
+  }
+}
