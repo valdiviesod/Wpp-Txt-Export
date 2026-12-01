@@ -37,7 +37,7 @@ function createClient(executablePath, perfil) {
     return new Client({
         authStrategy: new LocalAuth({ dataPath: SESSION_DIR, clientId: perfil || undefined }),
         authTimeoutMs: 120000,
-        webVersionCache: { type: 'local', path: path.join(SESSION_DIR, 'web-cache') },
+        webVersionCache: { type: 'local', path: path.join(SESSION_DIR, perfil ? `web-cache-${perfil}` : 'web-cache') },
         puppeteer: {
             executablePath,
             headless: true,
@@ -183,6 +183,10 @@ async function main() {
     }
     log.info('Navegador: %s', executablePath);
     const qrFile = args.perfil ? path.join(ROOT, `qr-restauracion-${args.perfil}.png`) : QR_FILE;
+    const savedSession = path.join(SESSION_DIR, args.perfil ? `session-${args.perfil}` : 'session');
+    if (!args.otherNumber && fs.existsSync(savedSession)) {
+        log.info('Sesión guardada encontrada: se reutiliza sin QR (sin --otro-numero nunca se borra)');
+    }
     if (args.otherNumber) {
         log.info('--otro-numero: se borra la sesión de restauración y se pedirá un QR nuevo');
         const sessionName = args.perfil ? `session-${args.perfil}` : 'session';
@@ -249,6 +253,9 @@ async function main() {
 
         client.on('disconnected', (reason) => {
             log.warn('Desconectado: %s', reason);
+            if (/UNPAIRED|LOGOUT/i.test(String(reason))) {
+                log.error('El teléfono desvinculó el dispositivo: re-escanea el QR con el mismo comando; el progreso guardado se retoma solo.');
+            }
             void finish('failed');
         });
 

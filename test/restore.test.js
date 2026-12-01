@@ -452,6 +452,15 @@ test('resolveDestination error skips one chat and plans the next', async () => {
     assert.strictEqual(warnings.length, 1);
 });
 
+test('transient send failure retries once and succeeds', async () => {
+    let n = 0;
+    const client = fakeClient({ sendBehavior: () => { n++; if (n === 1) throw new Error('media entry was not created'); return { id: 'sent' }; } });
+    const stats = await makeRestorer(client, [mkChat(CUS)]).run({ apply: true, confirm: true });
+    assert.strictEqual(stats.sent, 1);
+    assert.strictEqual(stats.failed, 0);
+    assert.strictEqual(client.calls.send.length, 2);
+});
+
 test('failed send is kept for retry and undefined result counts as failure', async () => {
     const dir = stateDir();
     const client = fakeClient({ sendBehavior: () => undefined });

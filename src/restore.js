@@ -6,7 +6,7 @@
 
 const path = require('path');
 const { MessageMedia } = require('whatsapp-web.js');
-const { AbortError, errorText, isSessionLost, sleep } = require('./runtime');
+const { AbortError, errorText, isSessionLost, sleep, withTimeout } = require('./runtime');
 const { readJson, sanitizeName, writeFileAtomic } = require('./export-utils');
 
 const GROUP_REASON = 'el ZIP no contiene participantes del grupo';
@@ -91,7 +91,7 @@ function safeFileName(chat, destination) {
 }
 
 class Restorer {
-    constructor({ client, backup, log, stateDir, accountId, isAlive = () => true, pauseMs = [2000, 5000] }) {
+    constructor({ client, backup, log, stateDir, accountId, isAlive = () => true, pauseMs = [5000, 12000] }) {
         this.client = client;
         this.backup = backup;
         this.log = log || { info() {}, warn() {}, error() {} };
@@ -183,6 +183,9 @@ class Restorer {
                 this.log.warn(`No se pudo leer el contacto ${chat.id}: ${errorText(err)}`);
             }
             items.push({ chat, destination, contact, contactError });
+            // Throttle resolution: hundreds of unpaused calls make WhatsApp Web
+            // reload and drop the session (LOGOUT/UNPAIRED). Tests use pauseMs [0,0].
+            if ((this.pauseMs && this.pauseMs[1]) > 0) await sleep(300 + Math.random() * 300, this.isAlive);
         }
         return { items, skipped };
     }
@@ -191,15 +194,21 @@ class Restorer {
         if (apply && !confirm) {
             throw new Error('Para enviar necesitas ambos: --aplicar --confirmar-envios (sin ellos es solo análisis)');
         }
+        const [minSettle, maxSettle] = Array.isArray(this.pauseMs) ? this.pauseMs : [5000, 12000];
+        // Settle after linking: fresh sessions drop within ~2 min if hit with a
+        // burst of calls. Analysis-only runs skip this (apply=false skips too).
+        if (apply && maxSettle > 0) await sleep(15000, this.isAlive);
         const { items, skipped } = await this.plan();
         const stats = { planned: items.length, sent: 0, contactsCreated: 0, contactErrors: 0, failed: 0, skipped: skipped.length, skippedItems: skipped };
         if (!apply) return stats;
 
         const checkpoint = this.loadCheckpoint();
-        const [min, max] = Array.isArray(this.pauseMs) ? this.pauseMs : [2000, 5000];
+        const [min, max] = Array.isArray(this.pauseMs) ? this.pauseMs : [5000, 12000];
         for (let i = 0; i < items.length; i++) {
             if (!this.isAlive()) throw new AbortError('Restauración interrumpida');
-            if (i > 0) await sleep(min + Math.random() * (max - min), this.isAlive);
+            // Pause before every send (also the first: lets WhatsApp Web settle
+            // after linking instead of blasting immediately).
+            await sleep(min + Math.random() * (max - min), this.isAlive);
             const { chat, destination, contact, contactError } = items[i];
             const hasName = contact && String(contact.name ?? '').trim();
             if (!contactError && validContactName(chat.name, chat, destination.phone) && !hasName) {
@@ -221,12 +230,29 @@ class Restorer {
                 safeFileName(chat, destination),
             );
             let failed = false;
-            try {
-                const result = await this.client.sendMessage(destination.chatId, media, { sendSeen: false });
-                if (result === undefined) failed = true;
-            } catch (err) {
-                failed = true;
-                this.log.error(`No se pudo enviar ${chat.fileName || chat.id}: ${errorText(err)}`);
+            for (let attempt = 1; attempt <= 2; attempt++) {
+                if (attempt > 1) await sleep(max > 0 ? 8000 : 0, this.isAlive);
+                try {
+                    const sendPromise = this.client.sendMessage(destination.chatId, media, { sendSeen: false });
+                    // A frozen page makes Puppeteer wait its full protocol timeout
+                    // (15 min). A 90 s deadline fails fast; a timeout is ambiguous
+                    // (maybe sent) so it is never retried in this run.
+                    const result = max > 0 ? await withTimeout(sendPromise, 90000, 'enviar mensaje') : await sendPromise;
+                    if (result === undefined) {
+                        failed = true;
+                        continue;
+                    }
+                    failed = false;
+                    break;
+                } catch (err) {
+                    if (isSessionLost(err) || !this.isAlive()) {
+                        throw new AbortError(errorText(err) || 'Restauración interrumpida');
+                    }
+                    failed = true;
+                    const timedOut = /Tiempo de espera agotado/.test(errorText(err));
+                    this.log.error(`No se pudo enviar ${chat.fileName || chat.id} (intento ${attempt}): ${errorText(err)}`);
+                    if (timedOut) break;
+                }
             }
             if (failed) {
                 stats.failed++;

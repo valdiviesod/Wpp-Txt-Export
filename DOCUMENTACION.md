@@ -187,4 +187,4 @@ teléfono. El programa no lo solicita.
 - Exportar o restaurar solo cuentas propias o con autorización expresa de su titular. Las
   conversaciones contienen datos de terceros, sujetos a las normas de protección de datos.
 - Enviar muchos mensajes a la vez con clientes no oficiales puede restringir o bloquear la
-  cuenta destino: las pausas (2 a 5 s) y el checkpoint reducen el riesgo sin eliminarlo.
+  cuenta destino: las pausas (5 a 12 s por envío, con pausa también antes del primero) y el checkpoint reducen el riesgo sin eliminarlo. Evitar más de dos restauraciones simultáneas.
